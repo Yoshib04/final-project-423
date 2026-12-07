@@ -1,0 +1,303 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Primitives
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'ysbaruch@iu.edu'
+      );
+    }
+
+    function isCompanyOwnerData(data) {
+      return isVerified() && (
+        data.ownerUid == request.auth.uid ||
+        data.contactEmail == request.auth.token.email
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCompany(data) {
+      return data.keys().hasAll([
+          'companyName', 'businessType', 'contactName', 'contactEmail',
+          'ownerUid', 'role', 'status', 'serviceNeeds', 'internalNotes',
+          'watermarkEnabled', 'createdDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'companyName', 'businessType', 'contactName', 'contactEmail',
+          'ownerUid', 'role', 'status', 'serviceNeeds', 'internalNotes',
+          'watermarkEnabled', 'createdDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120 &&
+        data.businessType is string && data.businessType.size() >= 1 && data.businessType.size() <= 120 &&
+        data.contactName is string && data.contactName.size() >= 1 && data.contactName.size() <= 120 &&
+        data.contactEmail is string && data.contactEmail.size() >= 3 && data.contactEmail.size() <= 200 &&
+        isValidId(data.ownerUid) &&
+        data.role in ['client', 'admin'] &&
+        data.status in ['active', 'deactivated'] &&
+        data.serviceNeeds is list && data.serviceNeeds.size() >= 1 && data.serviceNeeds.size() <= 10 &&
+        data.serviceNeeds[0] is string && data.serviceNeeds[0].size() <= 60 &&
+        data.internalNotes is string && data.internalNotes.size() <= 1000 &&
+        data.watermarkEnabled is bool &&
+        data.createdDate is string && data.createdDate.size() >= 4 && data.createdDate.size() <= 32 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAsset(data) {
+      return data.keys().hasAll([
+          'companyId', 'kind', 'title', 'formatLabel',
+          'visibility', 'releaseStatus', 'favorited', 'removedByClient',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'companyId', 'kind', 'title', 'subtitle', 'url', 'aspect',
+          'formatLabel', 'durationOrVersion', 'visibility', 'releaseStatus',
+          'favorited', 'removedByClient', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.companyId) &&
+        data.kind in ['photo', 'video', 'website', 'brand'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 300)) &&
+        (!('url' in data) || (data.url is string && data.url.size() <= 1000)) &&
+        (!('aspect' in data) || data.aspect in ['16:9', '9:16']) &&
+        data.formatLabel is string && data.formatLabel.size() >= 1 && data.formatLabel.size() <= 160 &&
+        (!('durationOrVersion' in data) || (data.durationOrVersion is string && data.durationOrVersion.size() <= 40)) &&
+        data.visibility in ['visible', 'hidden'] &&
+        data.releaseStatus in ['released', 'preview', 'not_released'] &&
+        data.favorited is bool &&
+        data.removedByClient is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAccountRequest(data) {
+      return data.keys().hasAll([
+          'companyName', 'businessType', 'contactName', 'contactEmail',
+          'requesterUid', 'serviceNeeds', 'projectNotes', 'status',
+          'submittedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'companyName', 'businessType', 'contactName', 'contactEmail',
+          'requesterUid', 'serviceNeeds', 'projectNotes', 'status',
+          'existingCompanyId', 'submittedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120 &&
+        data.businessType is string && data.businessType.size() >= 1 && data.businessType.size() <= 120 &&
+        data.contactName is string && data.contactName.size() >= 1 && data.contactName.size() <= 120 &&
+        data.contactEmail is string && data.contactEmail.size() >= 3 && data.contactEmail.size() <= 200 &&
+        isValidId(data.requesterUid) &&
+        data.serviceNeeds is list && data.serviceNeeds.size() >= 1 && data.serviceNeeds.size() <= 10 &&
+        data.serviceNeeds[0] is string && data.serviceNeeds[0].size() <= 60 &&
+        data.projectNotes is string && data.projectNotes.size() <= 1000 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        (!('existingCompanyId' in data) || (data.existingCompanyId is string && data.existingCompanyId.size() <= 128)) &&
+        data.submittedAt is string && data.submittedAt.size() >= 4 && data.submittedAt.size() <= 32 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFeaturedPhoto(data) {
+      return data.keys().hasAll([
+          'title', 'subtitle', 'category', 'sourceAccount',
+          'capturedDate', 'url', 'published', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'subtitle', 'category', 'sourceAccount',
+          'capturedDate', 'addedDate', 'url', 'published', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.subtitle is string && data.subtitle.size() >= 1 && data.subtitle.size() <= 160 &&
+        data.category == 'Photography' &&
+        data.sourceAccount is string && data.sourceAccount.size() >= 1 && data.sourceAccount.size() <= 120 &&
+        data.capturedDate is string && data.capturedDate.size() >= 4 && data.capturedDate.size() <= 32 &&
+        (!('addedDate' in data) || (data.addedDate is string && data.addedDate.size() <= 32)) &&
+        data.url is string && data.url.size() >= 1 && data.url.size() <= 1000 &&
+        data.published is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll([
+          'companyId', 'companyName', 'authorUid', 'rating', 'text', 'displayDate', 'isPublic', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'companyId', 'companyName', 'authorUid', 'rating', 'text', 'displayDate', 'isPublic', 'createdAt'
+        ]) &&
+        isValidId(data.companyId) &&
+        data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120 &&
+        isValidId(data.authorUid) &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+        data.displayDate is string && data.displayDate.size() >= 1 && data.displayDate.size() <= 40 &&
+        data.isPublic is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidActivity(data) {
+      return data.keys().hasAll(['title', 'subtitle', 'timestamp', 'createdAt']) &&
+        data.keys().hasOnly(['title', 'subtitle', 'timestamp', 'createdAt']) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.subtitle is string && data.subtitle.size() >= 1 && data.subtitle.size() <= 240 &&
+        data.timestamp is string && data.timestamp.size() >= 1 && data.timestamp.size() <= 40 &&
+        data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+    match /test/connection {
+      allow get: if true;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isAdmin() || (isVerified() && request.auth.uid == adminId));
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminId) && isValidAdmin(incoming()) &&
+        incoming().uid == adminId && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    match /companies/{companyId} {
+      allow get: if isValidId(companyId) && (isAdmin() || isCompanyOwnerData(existing()));
+      allow list: if isAdmin() || isCompanyOwnerData(resource.data);
+      allow create: if isAdmin() && isValidId(companyId) && isValidCompany(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(companyId) && isValidCompany(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'companyName', 'businessType', 'contactName', 'contactEmail',
+          'ownerUid', 'role', 'status', 'serviceNeeds', 'internalNotes',
+          'watermarkEnabled', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(companyId);
+
+      match /assets/{assetId} {
+        allow get: if isValidId(companyId) && isValidId(assetId) && (
+          isAdmin() ||
+          isCompanyOwnerData(get(/databases/$(database)/documents/companies/$(companyId)).data)
+        );
+        allow list: if isValidId(companyId) && (
+          isAdmin() ||
+          isCompanyOwnerData(get(/databases/$(database)/documents/companies/$(companyId)).data)
+        );
+        allow create: if isAdmin() && isValidId(companyId) && isValidId(assetId) &&
+          isValidAsset(incoming()) &&
+          incoming().companyId == companyId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/companies/$(companyId));
+        allow update: if isVerified() && isValidId(companyId) && isValidId(assetId) &&
+          isValidAsset(incoming()) &&
+          incoming().companyId == existing().companyId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'subtitle', 'url', 'aspect', 'formatLabel', 'durationOrVersion',
+              'visibility', 'releaseStatus', 'favorited', 'removedByClient', 'updatedAt'
+            ])) ||
+            (isCompanyOwnerData(get(/databases/$(database)/documents/companies/$(companyId)).data) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['favorited', 'removedByClient', 'updatedAt']))
+          );
+        allow delete: if isAdmin() && isValidId(companyId) && isValidId(assetId);
+      }
+    }
+
+    match /accountRequests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isAdmin() || (isVerified() && existing().requesterUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isVerified() && resource.data.requesterUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(requestId) && isValidAccountRequest(incoming()) &&
+        incoming().requesterUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(requestId) && isValidAccountRequest(incoming()) &&
+        existing().status == 'pending' &&
+        incoming().requesterUid == existing().requesterUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(requestId);
+    }
+
+    match /featuredPhotos/{photoId} {
+      allow get: if isValidId(photoId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isAdmin() && isValidId(photoId) && isValidFeaturedPhoto(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(photoId) && isValidFeaturedPhoto(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'subtitle', 'category', 'sourceAccount',
+          'capturedDate', 'addedDate', 'url', 'published', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(photoId);
+    }
+
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (existing().isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true || isAdmin();
+      allow create: if isVerified() && isValidId(reviewId) && isValidReview(incoming()) &&
+        incoming().authorUid == request.auth.uid &&
+        incoming().isPublic == true &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(reviewId) && (
+        isAdmin() || (isVerified() && existing().authorUid == request.auth.uid)
+      );
+    }
+
+    match /activities/{activityId} {
+      allow get: if isAdmin() && isValidId(activityId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(activityId) && isValidActivity(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(activityId);
+    }
+  }
+}
