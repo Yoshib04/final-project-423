@@ -1,6 +1,6 @@
 # DCB NOW — Portfolio & Client Content Workspace
 
-**Live Site (Web4):** `https://in-info-web4.luddy.indianapolis.iu.edu/~ysbaruch/DCB-NOW-finalProject-423/`
+**Live Site (firebase):** `https://dcb-now.web.app/`
 
 ### If this doesnt work open through network server
 
